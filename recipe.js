@@ -2,7 +2,7 @@
 const host=document.getElementById('recipe');
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
 function button(text,action,cls='btn'){const b=el('button',cls,text);b.type='button';b.addEventListener('click',action);return b;}
-Promise.all([fetch('recipes.json').then(r=>{if(!r.ok)throw Error();return r.json();}).catch(()=>[]),RecipeStore.all().catch(()=>[])]).then(([official,local])=>{
+Promise.all([fetch('recipes.json?v=11').then(r=>{if(!r.ok)throw Error();return r.json();}).catch(()=>[]),RecipeStore.all().catch(()=>[])]).then(([official,local])=>{
  const data=[...official,...local];
  const id=new URLSearchParams(location.search).get('id'),r=data.find(x=>x.id===id);
  if(!r||!r.groups){host.replaceChildren(el('div','error','Recipe not found. Return to the collection and select a recipe.'));return;}
