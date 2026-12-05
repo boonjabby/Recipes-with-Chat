@@ -1,21 +1,13 @@
 # Recipes with Chat
 
-An installable recipe app with 51 shared recipes, ingredient search, offline cooking pages, checklists, timers and screen wake lock.
+An installable, local-first recipe app with checklists, timers, offline cooking pages and import/export. The app ships with an empty recipe collection; recipes are saved in IndexedDB on each device and are not uploaded.
 
-Main app: https://recipes-with-chat-jimmy.boonjabby.chatgpt.site/
+## Add recipes
 
-## Personal recipe imports
+Choose **Import recipe**, copy the ChatGPT prompt, and request a `.json` or `.txt` recipe file. The prompt requests ingredient groups for Classic mode, method steps for Step-by-step mode, and a complete `flow` graph for Engineering Flow mode. Review the import preview before adding recipes. **My recipes** shows only recipes stored on the current device. Back up your recipes before clearing browser data or moving devices, then import the backup on the other device. Existing titles are skipped; give variations distinct titles.
 
-Choose **Import recipe**, copy the ChatGPT prompt, and request your recipe in the shown JSON format. Import the resulting `.json` or `.txt` file, or paste the JSON directly. Preview before adding. Imports are stored in IndexedDB in the current browser/device and are not uploaded. **My recipes** filters the local collection. Back up your recipes to JSON before clearing browser data or moving devices. Existing titles are skipped; give variations distinct titles.
-
-## Recipe provenance
-
-Shared recipes were recovered from prior cooking chats and the Ninja recipe PDF. Notes identify reconstructed methods or missing original measurements. Original Fallow quantities remain explicitly labelled as reconstructed estimates.
+Legacy recipe collections can be migrated by importing a JSON backup. Imported recipes remain local to the browser/device.
 
 ## Hosting
 
-GitHub Pages: deploy from `main`, `/(root)`. Keep this repository's manifest ID and scope at `/Recipes-with-Chat/` to avoid app identity collisions. The separate main app has its own origin and ID.
-
-## Add shared recipes
-
-Update `recipes.json` using ingredient groups and method steps. Shared recipe pages use `recipe.html?id=...`; new recipes do not need individual HTML files. Bump the cache version in `sw.js` when changing offline assets.
+GitHub Pages: deploy from `main`, `/(root)`. Keep this repository's manifest ID and scope at `/Recipes-with-Chat/` to preserve the installed app identity. Bump the cache version in `sw.js` when changing offline assets.
