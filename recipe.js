@@ -26,6 +26,27 @@ Promise.all([fetch('recipes.json').then(r=>{if(!r.ok)throw Error();return r.json
  const assigned=r.steps.map(()=>[]);
  ingredients.forEach(item=>{const words=tokens(item.text.split(/[,(]/)[0]).filter(w=>!ignore.has(w));let best=-1,score=0;r.steps.forEach((step,i)=>{const st=tokens(step.title+' '+step.text);const n=words.filter(w=>st.some(v=>v===w||v===w+'s'||v+'s'===w)).length;if(n>score){best=i;score=n;}});if(best>=0)assigned[best].push(item);});
  const unassigned=ingredients.filter(x=>!assigned.some(a=>a.includes(x)));
+
+ function diagram(){
+ const controls=el('div','toolbar'),viewport=el('div'),stage=el('div'),ns='http://www.w3.org/2000/svg';
+ viewport.style.cssText='overflow:auto;max-height:75vh;border:1px solid #607080;border-radius:12px;touch-action:pan-x pan-y;background:rgba(100,120,140,.06)';
+ stage.style.cssText='position:relative;transform-origin:top left';
+ const svg=document.createElementNS(ns,'svg');svg.style.cssText='position:absolute;inset:0;pointer-events:none;overflow:visible';stage.append(svg);
+ const defs=document.createElementNS(ns,'defs'),marker=document.createElementNS(ns,'marker');for(const [k,v] of Object.entries({id:'flow-arrow',markerWidth:8,markerHeight:8,refX:7,refY:4,orient:'auto'}))marker.setAttribute(k,v);const tip=document.createElementNS(ns,'path');tip.setAttribute('d','M0 0 L8 4 L0 8 Z');tip.setAttribute('fill','#7896ad');marker.append(tip);defs.append(marker);svg.append(defs);
+ const W=780, nodes=[], edges=[], levels=[], rows=[];
+ const tile=(id,x,y,w,h,label,kind,action)=>{const n=el(action?'button':'div',null,label);if(action){n.type='button';n.onclick=action;}n.style.cssText='position:absolute;left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px;box-sizing:border-box;border:2px solid '+(kind==='input'?'#5687ad':kind==='end'?'#d49a38':'#29976d')+';background:'+(kind==='input'?'#203b50':kind==='end'?'#57401c':'#174537')+';color:#fff;border-radius:12px;padding:8px;text-align:center;display:flex;align-items:center;justify-content:center;font:600 14px system-ui;overflow-wrap:anywhere;overflow:auto;white-space:normal;';stage.append(n);const node={id,x,y,w,h,n};nodes.push(node);return node;};
+ const detail=el('section','panel');detail.append(el('p','note','Tap an operation tile for full instructions and completion checkbox.'));
+ const specs=r.steps.map((step,i)=>{const f=Array.isArray(r.flow)?r.flow.find(x=>x.step===i):null;return {step,i,inputs:f&&Array.isArray(f.inputs)?f.inputs:assigned[i].map(x=>x.text),after:f&&Array.isArray(f.after)?f.after.filter(n=>Number.isInteger(n)&&n>=0&&n<i):i?[i-1]:[]};});
+ specs.forEach(o=>{o.level=o.after.length?1+Math.max(...o.after.map(i=>specs[i].level)):0;(levels[o.level]||(levels[o.level]=[])).push(o);});
+ let y=20;const ops={};levels.forEach(level=>{const lane=W/level.length;const maxInputs=Math.max(0,...level.map(o=>o.inputs.length));const cols=Math.max(1,Math.floor((lane-16)/125));const inputRows=Math.ceil(maxInputs/cols);const opY=y+inputRows*90+35;
+ level.forEach((o,j)=>{const center=lane*(j+.5);const w=Math.min(230,lane-20);const op=tile('s'+o.i,center-w/2,opY,w,78,(saved['s-'+o.i]?'✓ ':'')+(o.i+1)+'. '+o.step.title,'op',()=>{detail.replaceChildren(el('h3',null,o.step.title),el('p',null,o.step.text));const label=el('label'),check=el('input');check.type='checkbox';check.checked=!!saved['s-'+o.i];check.onchange=()=>{saved['s-'+o.i]=check.checked;try{localStorage.setItem(key,JSON.stringify(saved));}catch{}op.n.textContent=(check.checked?'✓ ':'')+(o.i+1)+'. '+o.step.title;const hidden=checks.find(c=>c.dataset.operation===String(o.i));if(hidden)hidden.checked=check.checked;progress();};label.append(check,el('span',null,' Operation completed'));detail.append(label);});ops[o.i]=op;
+ const hidden=el('input');hidden.type='checkbox';hidden.checked=!!saved['s-'+o.i];hidden.dataset.operation=String(o.i);checks.push(hidden);
+ o.inputs.forEach((t,k)=>{const col=k%cols,row=Math.floor(k/cols),iw=Math.min(150,(lane-16)/cols-8);const ix=j*lane+8+col*(lane-16)/cols;const input=tile('i'+o.i+'-'+k,ix,y+row*90,iw,74,t,'input');edges.push([input,op]);});
+ o.after.forEach(i=>{if(ops[i])edges.push([ops[i],op]);});});y=opY+125;});
+ const end=tile('end',W/2-105,y,210,55,'Finished recipe','end');specs.filter(o=>!specs.some(p=>p.after.includes(o.i))).forEach(o=>edges.push([ops[o.i],end]));
+ edges.forEach(([a,b])=>{const p=document.createElementNS(ns,'path'),ax=a.x+a.w/2,ay=a.y+a.h,bx=b.x+b.w/2,by=b.y,mid=ay+(by-ay)/2;p.setAttribute('d','M'+ax+' '+ay+' V'+mid+' H'+bx+' V'+by);p.setAttribute('stroke','#7896ad');p.setAttribute('stroke-width','2');p.setAttribute('fill','none');p.setAttribute('marker-end','url(#flow-arrow)');svg.append(p);});
+ const H=y+80;svg.setAttribute('width',W);svg.setAttribute('height',H);stage.style.width=W+'px';stage.style.height=H+'px';const shell=el('div');shell.append(stage);viewport.append(shell);let zoom=0.65;function scale(){stage.style.transform='scale('+zoom+')';shell.style.width=W*zoom+'px';shell.style.height=H*zoom+'px';}controls.append(button('−',()=>{zoom=Math.max(.35,zoom-.15);scale();}),button('+',()=>{zoom=Math.min(1.5,zoom+.15);scale();}),button('Fit width',()=>{zoom=Math.max(.3,Math.min(1,viewport.clientWidth/W));scale();}));body.append(el('h2',null,'Process diagram · v9'),controls,viewport,detail);scale();progress();
+ }
  function renderView(){
  checks.length=0;body.replaceChildren();modes.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
  if(mode==='classic'){
@@ -37,6 +58,7 @@ Promise.all([fetch('recipes.json').then(r=>{if(!r.ok)throw Error();return r.json
  const d=el('details');d.append(el('summary',null,'Full ingredient checklist'));ingredients.forEach(x=>checkbox(x.key,x.text,d));body.append(d);
  if(unassigned.length)body.append(el('p','note','Unmapped ingredients: '+unassigned.map(x=>x.text).join('; ')));
  }
+ if(mode==='flow'){diagram();return;}
  r.steps.forEach((step,i)=>{
  const s=el('section','step'),head=el('div','stephead');head.append(el('span','num',i+1),el('h3',null,step.title));
  if(mode!=='classic'){
