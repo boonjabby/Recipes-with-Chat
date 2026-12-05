@@ -15,12 +15,41 @@ Promise.all([fetch('recipes.json').then(r=>{if(!r.ok)throw Error();return r.json
  const wake=button('☀ Keep screen on',async()=>{wantWake=!wantWake;if(!wantWake){if(wakeLock)await wakeLock.release();wake.textContent='☀ Keep screen on';wake.classList.remove('active');return;}await requestWake();},'btn primary');
  async function requestWake(){if(!('wakeLock'in navigator)){wantWake=false;wakeStatus.textContent='Screen wake lock is unavailable in this browser.';return;}try{wakeLock=await navigator.wakeLock.request('screen');wake.textContent='☀ Screen kept on';wake.classList.add('active');wakeStatus.textContent='Screen wake lock active.';wakeLock.addEventListener('release',()=>{wakeLock=null;wake.textContent='☀ Keep screen on';wake.classList.remove('active');});}catch{wakeStatus.textContent='Could not keep the screen on. Check browser permissions or battery saver.';}}
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&wantWake&&!wakeLock)requestWake();});
- toolbar.append(wake,button('Collapse ingredients',e=>{const ds=[...host.querySelectorAll('details')];const open=ds.some(d=>!d.open);ds.forEach(d=>d.open=open);e.currentTarget.textContent=open?'Collapse ingredients':'Expand ingredients';}),button('Reset checklist',()=>{if(!confirm('Clear this recipe’s ingredient and step checks?'))return;saved={};checks.forEach(x=>x.checked=false);host.querySelectorAll('.step').forEach(x=>x.classList.remove('done'));try{localStorage.removeItem(key);}catch{}progress();}),button('Print',()=>window.print()));if(r.isLocal){toolbar.append(button('Export recipe',()=>RecipeStore.download([r],r.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'.json')),button('Delete from this device',async()=>{if(!confirm('Delete this imported recipe from this device? Export it first if you want a backup.'))return;try{await RecipeStore.remove(r.id);location.href='./';}catch(e){wakeStatus.textContent=e.message;}}));}
+ toolbar.append(wake,button('Collapse ingredients',e=>{const ds=[...host.querySelectorAll('details')];const open=ds.some(d=>!d.open);ds.forEach(d=>d.open=open);e.currentTarget.textContent=open?'Collapse ingredients':'Expand ingredients';}),button('Reset checklist',()=>{if(!confirm('Clear this recipe’s ingredient and step checks?'))return;saved={};checks.forEach(x=>x.checked=false);host.querySelectorAll('.step').forEach(x=>x.classList.remove('done'));try{localStorage.removeItem(key);}catch{}progress();}),button('Print',()=>window.print()));{toolbar.append(button('Export recipe',()=>RecipeStore.download([r],r.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'.json')));if(r.isLocal)toolbar.append(button('Delete from this device',async()=>{if(!confirm('Delete this imported recipe from this device? Export it first if you want a backup.'))return;try{await RecipeStore.remove(r.id);location.href='./';}catch(e){wakeStatus.textContent=e.message;}}));}
  tools.append(toolbar,wakeStatus);host.append(tools);
- host.append(el('h2',null,'Ingredients'));
- r.groups.forEach((g,i)=>{const d=el('details');d.open=true;d.append(el('summary',null,g.title));const ul=el('ul','ingredients');g.items.forEach((text,j)=>{const li=el('li');checkbox('i-'+i+'-'+j,text,li);ul.append(li);});d.append(ul);host.append(d);});
- host.append(el('h2',null,'Method'));
- r.steps.forEach((step,i)=>{const s=el('section','step'),head=el('div','stephead');head.append(el('span','num',i+1),el('h3',null,step.title));s.append(head,el('p',null,step.text));const row=el('div','step-check');const input=checkbox('s-'+i,'Step completed',row,done=>s.classList.toggle('done',done));s.classList.toggle('done',input.checked);s.append(row);host.append(s);});
+
+ const view=el('section','panel'), modes=el('div','toolbar'), body=el('div');view.append(modes,body);host.append(view);
+ let mode='classic';try{mode=localStorage.getItem('rwc-view')||'classic';}catch{}
+ const ingredients=r.groups.flatMap((g,i)=>g.items.map((text,j)=>({text,key:'i-'+i+'-'+j})));
+ const tokens=t=>String(t).toLowerCase().match(/[a-z]{3,}/g)||[];
+ const ignore=new Set('cup cups tablespoon tablespoons teaspoon teaspoons large small medium fresh ground finely chopped diced sliced optional taste divided water extra about approximately room temperature cooking'.split(' '));
+ const assigned=r.steps.map(()=>[]);
+ ingredients.forEach(item=>{const words=tokens(item.text.split(/[,(]/)[0]).filter(w=>!ignore.has(w));let best=-1,score=0;r.steps.forEach((step,i)=>{const st=tokens(step.title+' '+step.text);const n=words.filter(w=>st.some(v=>v===w||v===w+'s'||v+'s'===w)).length;if(n>score){best=i;score=n;}});if(best>=0)assigned[best].push(item);});
+ const unassigned=ingredients.filter(x=>!assigned.some(a=>a.includes(x)));
+ function renderView(){
+ checks.length=0;body.replaceChildren();modes.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+ if(mode==='classic'){
+ body.append(el('h2',null,'Ingredients'));
+ r.groups.forEach((g,i)=>{const d=el('details');d.open=true;d.append(el('summary',null,g.title));const ul=el('ul','ingredients');g.items.forEach((text,j)=>{const li=el('li');checkbox('i-'+i+'-'+j,text,li);ul.append(li);});d.append(ul);body.append(d);});
+ body.append(el('h2',null,'Method'));
+ }else{
+ body.append(el('p','note','Ingredient links are automatically suggested unless a structured flow is supplied. Check the original method and quantities; preparation branches may not be inferred.'));
+ const d=el('details');d.append(el('summary',null,'Full ingredient checklist'));ingredients.forEach(x=>checkbox(x.key,x.text,d));body.append(d);
+ if(unassigned.length)body.append(el('p','note','Unmapped ingredients: '+unassigned.map(x=>x.text).join('; ')));
+ }
+ r.steps.forEach((step,i)=>{
+ const s=el('section','step'),head=el('div','stephead');head.append(el('span','num',i+1),el('h3',null,step.title));
+ if(mode!=='classic'){
+ const explicit=Array.isArray(r.flow)?r.flow.find(x=>x.step===i):null;
+ const inputs=explicit?explicit.inputs:assigned[i].map(x=>x.text);
+ if(inputs&&inputs.length){const box=el('div','panel');box.append(el('strong',null,'Inputs'));inputs.forEach(x=>box.append(el('p',null,x)));s.append(box);}
+ if(mode==='flow'){const dep=explicit&&Array.isArray(explicit.after)?explicit.after.map(n=>n+1).join(', '):i?String(i):'';s.append(el('p','note',dep?'↓ From operation '+dep:'↓ Start process'));}
+ }
+ s.append(head,el('p',null,step.text));const row=el('div','step-check');const input=checkbox('s-'+i,'Step completed',row,done=>s.classList.toggle('done',done));s.classList.toggle('done',input.checked);s.append(row);body.append(s);
+ if(mode==='flow'&&i===r.steps.length-1)body.append(el('p','note','↓ Finished recipe'));
+ });progress();
+ }
+ [['classic','Classic'],['steps','Step-by-step'],['flow','Engineering flow']].forEach(([v,t])=>{const b=button(t,()=>{mode=v;try{localStorage.setItem('rwc-view',v);}catch{}renderView();});b.dataset.mode=v;modes.append(b);});renderView();
  const panel=el('section','panel timer-panel');panel.append(el('h2',null,'Kitchen timer'),el('p','note','Adjust this timer for your current step. Cooking times remain guides.'));const controls=el('div','timer-controls'),display=el('span','time'),minutes=el('input','timer-input');minutes.type='number';minutes.min='1';minutes.max='1440';minutes.value=String(Math.ceil((r.timer||300)/60));minutes.setAttribute('aria-label','Timer minutes');let remain=r.timer||300,running=false,end=0,interval;const status=el('p','note');status.setAttribute('aria-live','polite');
  function draw(){const value=Math.max(0,remain);display.textContent=String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0');}
  function stop(){running=false;clearInterval(interval);start.textContent='Start';}
