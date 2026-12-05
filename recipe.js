@@ -42,8 +42,18 @@ Promise.all([fetch('recipes.json').then(r=>{if(!r.ok)throw Error();return r.json
  if(mode!=='classic'){
  const explicit=Array.isArray(r.flow)?r.flow.find(x=>x.step===i):null;
  const inputs=explicit?explicit.inputs:assigned[i].map(x=>x.text);
+ if(mode==='flow'){
+ s.style.cssText='background:transparent;border:0;box-shadow:none;padding:0;margin:0 auto 12px;max-width:620px';
+ const dep=explicit&&Array.isArray(explicit.after)?explicit.after.map(n=>n+1).join(', '):i?String(i):'';
+ const tiles=el('div');tiles.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:8px;align-items:stretch';
+ const tile=(text,process=false)=>{const t=el('div',null,text);t.style.cssText='padding:12px 8px;text-align:center;border:1px solid '+(process?'#29976d':'#5687ad')+';background:'+(process?'rgba(41,151,109,.13)':'rgba(86,135,173,.13)')+';border-radius:10px;overflow-wrap:anywhere;font-size:.9rem';return t;};
+ if(dep)tiles.append(tile('Output of operation '+dep,true));
+ (inputs||[]).forEach(x=>tiles.append(tile(x)));
+ if(tiles.childElementCount){s.append(tiles);const connectors=el('div');connectors.style.cssText='display:grid;grid-template-columns:repeat('+tiles.childElementCount+',1fr);text-align:center;color:#5687ad;font-size:22px';for(let j=0;j<tiles.childElementCount;j++)connectors.append(el('span',null,'↓'));s.append(connectors);}
+ const op=el('div');op.style.cssText='border:1px solid #29976d;background:rgba(41,151,109,.10);border-radius:12px;padding:14px';s.append(op);op.append(head,el('p',null,step.text));const row=el('div','step-check');const input=checkbox('s-'+i,'Operation completed',row,done=>s.classList.toggle('done',done));s.classList.toggle('done',input.checked);op.append(row);body.append(s);
+ if(i===r.steps.length-1){const end=tile('✓ Finished recipe',true);body.append(end);}return;
+ }
  if(inputs&&inputs.length){const box=el('div','panel');box.append(el('strong',null,'Inputs'));inputs.forEach(x=>box.append(el('p',null,x)));s.append(box);}
- if(mode==='flow'){const dep=explicit&&Array.isArray(explicit.after)?explicit.after.map(n=>n+1).join(', '):i?String(i):'';s.append(el('p','note',dep?'↓ From operation '+dep:'↓ Start process'));}
  }
  s.append(head,el('p',null,step.text));const row=el('div','step-check');const input=checkbox('s-'+i,'Step completed',row,done=>s.classList.toggle('done',done));s.classList.toggle('done',input.checked);s.append(row);body.append(s);
  if(mode==='flow'&&i===r.steps.length-1)body.append(el('p','note','↓ Finished recipe'));
